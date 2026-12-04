@@ -4,6 +4,8 @@ An AI agent buys a real-world good (a travel eSIM, a phone top-up) and pays in *
 
 This repo is the Concordium part of [IoMarkets Topup](https://iomarkets.app), published for the Concordium Trusted Agents hackathon. The production service is not here. This repo has the modules it runs, unchanged, plus a small standalone server and a mock supplier, so the whole flow runs on your machine against the Concordium testnet.
 
+**[Live demo](https://sergovashakmadze.github.io/iomarkets-concordium/)** (badge checks run live against Concordium's testnet registry, no login) · **[Video, 2:54](https://youtu.be/DW991gCuyOE)** · **[Slides](https://sergovashakmadze.github.io/iomarkets-concordium/slides/)**
+
 **Read first: [docs/CONCORDIUM.md](docs/CONCORDIUM.md)**. It covers what was built, the testnet identities, every on-chain transaction, and the known limits.
 
 > Demo only. Payments on the production site are switched off. Everything here runs on the **Concordium testnet** with a mock supplier. A testnet identity is a throwaway: this does not claim a verified human stands behind either agent. It shows the mechanism working end to end.
