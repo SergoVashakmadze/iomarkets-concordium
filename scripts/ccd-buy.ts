@@ -4,9 +4,11 @@
 //   [AGENT_BADGE=<Verified-by-Concordium badge>] [API_URL=http://127.0.0.1:3000] \
 //     pnpm ccd-buy --esim IN
 //     pnpm ccd-buy --type topup --offer mock-in-jio-airtime --phone +919876543210 --amount 100
+//     pnpm ccd-buy --esim IN --asset EUDemo     (pay in the server's stablecoin, if it offers one)
 //
 // Flow: quote (with badge, if any) → pay in CCD over x402 (fees sponsored) → poll → verify the signed receipt.
-// TESTNET unless the server says otherwise: the script refuses to spend above BUY_BUDGET_CCD (default 500).
+// TESTNET unless the server says otherwise: the script refuses to spend above BUY_BUDGET_CCD (default 500),
+// or, with --asset, above BUY_BUDGET_TOKENS whole tokens (default 25).
 import { readFileSync } from "node:fs";
 import { makeCcdPayingFetch } from "../src/client/paying-ccd.js";
 import { parseArgs } from "../src/client/buy-args.js";
@@ -24,7 +26,8 @@ const badge = process.env.AGENT_BADGE;
 const j = async (r: Response) => { const t = await r.text(); try { return JSON.parse(t); } catch { return { raw: t }; } };
 const log = (...a: unknown[]) => console.log(...a);
 
-const pay = makeCcdPayingFetch({ address: buyer, key }, { capMicroCcd: budgetCcd });
+const asset = arg("asset");
+const payIn = !asset || asset.toUpperCase() === "CCD" ? undefined : asset;
 
 // 1. quote
 const body = arg("esim")
@@ -46,12 +49,18 @@ if (!qres.ok) throw new Error(`quote refused (${qres.status}): ${JSON.stringify(
 log(`quote ${quote.quoteId}: $${quote.price_usdc}`, quote.pay_ccd ? `= ${quote.pay_ccd.amount} CCD (@ $${quote.pay_ccd.usd_per_ccd}/CCD, ${quote.pay_ccd.testnet ? "testnet" : "MAINNET"})` : "(no CCD offer)");
 if (quote.buyer_trust) log(`badge: ${quote.buyer_trust.ok ? "VERIFIED" : "not accepted"} (${quote.buyer_trust.reason})${quote.buyer_trust.owner ? ` owner ${quote.buyer_trust.owner}` : ""}`);
 if (!quote.pay_ccd) throw new Error("this quote cannot be paid in CCD (server not on Concordium, product not eligible, or over the CCD limit)");
+if (payIn && quote.pay_plt?.asset?.toUpperCase() !== payIn.toUpperCase()) throw new Error(`this server does not offer ${payIn} (offers: ${quote.pay_plt?.asset ?? "CCD only"})`);
+if (payIn) log(`  = ${quote.pay_plt.amount} ${quote.pay_plt.asset} (@ $${quote.pay_plt.usd_per_token}/token)`);
+// The budget is in the chosen asset's smallest units; the token's decimals are read off the quoted amount.
+const decimals = payIn ? (String(quote.pay_plt.amount).split(".")[1] ?? "").length : 6;
+const cap = payIn ? BigInt(Math.round(Number(process.env.BUY_BUDGET_TOKENS ?? "25") * 10 ** decimals)) : budgetCcd;
+const pay = makeCcdPayingFetch({ address: buyer, key }, { capMicroCcd: cap, ...(payIn ? { asset: payIn } : {}) });
 
 // 2. pay
 const res = await pay(`${API}/v1/orders`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ quoteId: quote.quoteId }) });
 const order = await j(res);
 if (res.status !== 202) throw new Error(`payment failed (${res.status}): ${JSON.stringify(order)}`);
-log(`paid: order ${order.orderId}, ${order.paid?.amount} CCD, tx ${order.settlement_txid}\n  ${order.settlement_url}`);
+log(`paid: order ${order.orderId}, ${order.paid?.amount} ${order.paid?.asset ?? "CCD"}, tx ${order.settlement_txid}\n  ${order.settlement_url}`);
 
 // 3. poll to terminal
 let o = order;
@@ -71,4 +80,4 @@ if (o.receipt) {
   log(`settlement on-chain: ${s.ok ? "OK" : "NOT CONFIRMED"} (${s.detail})`);
   if (r.payload.refund_txid) { const f = await checkCcdTx(r.payload.refund_txid, net); log(`refund on-chain: ${f.ok ? "OK" : "NOT CONFIRMED"} (${f.detail})`); }
 }
-log(`spent: ${Number(pay.spentMicroCcd()) / 1e6} CCD (sponsored fees: 0)`);
+log(`spent: ${Number(pay.spentMicroCcd()) / 10 ** decimals} ${payIn ?? "CCD"} (sponsored fees: 0)`);

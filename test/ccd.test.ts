@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import type { MiddlewareHandler } from "hono";
 import { CONCORDIUM_TESTNET_CAIP2 } from "@x402/concordium";
-import { ccdMicroFor, formatCcd, rateMicro, caip2Of, type CcdRuntime } from "../src/ccd.js";
+import { ccdMicroFor, formatCcd, formatUnits, rateMicro, caip2Of, unitsFor, decimalsOf, type CcdRuntime, type PltOffer } from "../src/ccd.js";
 import { paymentInfo } from "../src/payments.js";
 import { DailyCap, type RefundContext, type Refunder } from "../src/refunds.js";
 import { canonicalize, generateKeypair, signReceipt, verifyReceipt } from "../src/receipt.js";
@@ -32,14 +32,21 @@ describe("CCD pricing", () => {
     expect(() => ccdMicroFor(0, 0.01)).toThrow();
     expect(() => ccdMicroFor(1.5, 0.01)).toThrow();
   });
+  it("prices a stablecoin at its own decimals and rate, with the same rounding", () => {
+    expect(unitsFor(1_310_000, 0.01, 6)).toBe(ccdMicroFor(1_310_000, 0.01)); // CCD is the 6-decimal case
+    expect(unitsFor(1_310_000, 1.1, 2)).toBe(120n); // $1.31 at $1.10/EUR = 1.1909… → 1.20, rounded up
+    expect(formatUnits(120n, 2)).toBe("1.20");
+    expect(decimalsOf("eudemo", { plt: { tokenId: "EUDemo", decimals: 2, usdPerToken: 1.1 } })).toBe(2);
+    expect(() => decimalsOf("EURR", undefined)).toThrow(/unknown asset/);
+  });
   it("maps networks to the CAIP-2 ids x402 uses", () => {
     expect(caip2Of("testnet")).toBe(CCD);
   });
 });
 
-const ccdHeader = (sender = PAYER, nonce: number | string = 7, amount: string | number = "131000000") =>
+const ccdHeader = (sender = PAYER, nonce: number | string = 7, amount: string | number = "131000000", asset?: string) =>
   Buffer.from(JSON.stringify({
-    x402Version: 2, accepted: { network: CCD },
+    x402Version: 2, accepted: { network: CCD, ...(asset ? { asset } : {}) },
     payload: { signedTransaction: { header: { sender, nonce }, payload: { type: "transfer", toAddress: OTHER, amount } } },
   })).toString("base64");
 
@@ -99,10 +106,10 @@ const fakeCcdPayment: MiddlewareHandler = async (c, next) => {
   c.res.headers.set("PAYMENT-RESPONSE", Buffer.from(JSON.stringify({ success: true, transaction: hash, payer: c.req.header("x-test-payer"), network: CCD })).toString("base64"));
 };
 
-function build(opts: { trustMode?: "off" | "optional" | "require"; requireAboveUsd?: number } = {}) {
+function build(opts: { trustMode?: "off" | "optional" | "require"; requireAboveUsd?: number; plt?: PltOffer } = {}) {
   const db = new Db();
   const refunder = new RecordingRefunder();
-  const ccd = { network: "testnet", caip2: CCD, payTo: OTHER, usdPerCcd: 0.01, facilitator: {}, refunder } as unknown as CcdRuntime;
+  const ccd = { network: "testnet", caip2: CCD, payTo: OTHER, usdPerCcd: 0.01, ...(opts.plt ? { plt: opts.plt } : {}), facilitator: {}, refunder } as unknown as CcdRuntime;
   const app = buildDemoApp({
     base: "http://x", receiptPrivateKey: kp.privateKey, ccd, db, refunder, paymentMiddleware: fakeCcdPayment, log: () => {},
     trustPolicy: { mode: opts.trustMode ?? "off", requireAboveUsd: opts.requireAboveUsd ?? 0 },
@@ -113,10 +120,13 @@ type App = ReturnType<typeof build>["app"];
 const post = (body: unknown, headers: Record<string, string> = {}) =>
   ({ method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
 const quoteEsim = async (app: App) =>
-  (await (await app.request("/v1/quote", post({ type: "esim", offerId: "mock-esim-in-5gb-30d" }))).json()) as { quoteId: string; price_usdc: string; pay_ccd?: { amount: string; network: string; asset: string; testnet: boolean } };
-const payCcd = (app: App, quoteId: string, o: { sender?: string; nonce?: number; hash?: string; amount?: string } = {}) =>
+  (await (await app.request("/v1/quote", post({ type: "esim", offerId: "mock-esim-in-5gb-30d" }))).json()) as {
+    quoteId: string; price_usdc: string; pay_ccd?: { amount: string; network: string; asset: string; testnet: boolean };
+    pay_plt?: { amount: string; network: string; asset: string; usd_per_token: number; testnet: boolean };
+  };
+const payCcd = (app: App, quoteId: string, o: { sender?: string; nonce?: number; hash?: string; amount?: string; asset?: string } = {}) =>
   app.request("/v1/orders", post({ quoteId }, {
-    "PAYMENT-SIGNATURE": ccdHeader(o.sender ?? PAYER, o.nonce ?? 1, o.amount ?? "754000000"),
+    "PAYMENT-SIGNATURE": ccdHeader(o.sender ?? PAYER, o.nonce ?? 1, o.amount ?? "754000000", o.asset),
     "x-test-hash": o.hash ?? "cd".repeat(32), "x-test-payer": o.sender ?? PAYER,
   }));
 const settle = () => new Promise((r) => setTimeout(r, 30));
@@ -205,6 +215,51 @@ describe("CCD order flow", () => {
     const r = await payCcd(strict.app, q.quoteId);
     expect(r.status).toBe(403);
     expect((await r.json() as { error: string }).error).toMatch(/badge is required/);
+  });
+});
+
+// ── the optional stablecoin (CCD_PLT_TOKEN) ──────────────────────────────────────────────────
+
+const EUDEMO: PltOffer = { tokenId: "EUDemo", decimals: 6, usdPerToken: 1.1 };
+
+describe("stablecoin option (CCD_PLT_TOKEN)", () => {
+  it("is off unless configured: no offer, and a payment in a token is refused before settling", async () => {
+    const { app } = build();
+    const q = await quoteEsim(app);
+    expect(q.pay_plt).toBeUndefined();
+    const r = await payCcd(app, q.quoteId, { asset: "EUDemo" });
+    expect(r.status).toBe(403);
+    expect((await r.json() as { error: string }).error).toMatch(/EUDemo is not accepted/);
+  });
+
+  it("offers the token beside CCD at its own disclosed rate", async () => {
+    const { app } = build({ plt: EUDEMO });
+    const q = await quoteEsim(app);
+    expect(q.pay_ccd).toMatchObject({ asset: "CCD", amount: "754.000000" }); // CCD is not displaced
+    expect(q.pay_plt).toMatchObject({ network: CCD, asset: "EUDemo", usd_per_token: 1.1, amount: formatUnits(unitsFor(7_540_000, 1.1, 6), 6) });
+  });
+
+  it("refuses a token other than the configured one", async () => {
+    const { app } = build({ plt: EUDEMO });
+    expect((await payCcd(app, (await quoteEsim(app)).quoteId, { asset: "EURR" })).status).toBe(403);
+  });
+
+  it("records, receipts and displays the token, and refunds a failed order in the token", async () => {
+    const { app, refunder } = build({ plt: EUDEMO });
+    const units = unitsFor(7_540_000, 1.1, 6).toString();
+    const res = await payCcd(app, (await quoteEsim(app)).quoteId, { asset: "EUDemo", amount: undefined, nonce: 3, hash: "e1".repeat(32) });
+    expect(res.status).toBe(202);
+    const body = await res.json() as { orderId: string; paid: unknown };
+    expect(body.paid).toEqual({ asset: "EUDemo", amount: formatUnits(units, 6), atomic: units });
+    await settle();
+    const done = await (await app.request(`/v1/orders/${body.orderId}`)).json() as { status: string; receipt: { payload: Record<string, unknown> } };
+    expect(done.receipt.payload).toMatchObject({ v: 3, paid_asset: "EUDemo", paid_amount: units });
+    expect(verifyReceipt(done.receipt as never, kp.publicKey)).toBe(true);
+
+    const t = await (await app.request("/v1/quote", post({ type: "topup", offerId: "mock-in-jio-airtime", recipient: { phone: "+919876540000" }, amount: 100 }))).json() as { quoteId: string };
+    expect((await payCcd(app, t.quoteId, { asset: "EUDemo", nonce: 4, hash: "e2".repeat(32) })).status).toBe(202);
+    await settle();
+    expect(refunder.sent.at(-1)!.ctx).toMatchObject({ network: CCD, asset: "EUDemo", paidAmount: unitsFor(1_310_000, 1.1, 6).toString() });
   });
 });
 

@@ -44,14 +44,21 @@ Registry: `<12802,0>`, chain `ccd:4221332d34e1694168c2a0c0b3fd0f27`. Check any b
 **Badge conformance, checked 2026-11-18:** both badges return `badge_valid`, `extension_conformant` and `verification_present` all true with no issues from
 `https://agent-registry-mcp.concordium.com/v1/check-badge/<badge>?network=testnet`. Nothing to change on the cards.
 
-**EUDemo (possible upgrade, not built).** EUDemo is a testnet euro stablecoin issued as a protocol-level token (PLT) with an allow list. The allow-list page asks the
+**EUDemo (built behind a flag, off; waiting on the issuer).** EUDemo is a testnet euro stablecoin issued as a protocol-level token (PLT) with an allow list. The allow-list page asks the
 Concordium Browser Wallet for a zero-knowledge proof that the account holder's nationality is in the EU (statement `AttributeInSet` on `nationality`), then adds the
 account to the list and sends it tokens. `@x402/concordium` 2.30 already settles PLT transfers with sponsored fees, so CCD could be swapped for (or joined by) EUDemo,
 which removes the made-up CCD rate. Because the token is allow-listed, **both** the seller and the buyer accounts must be on the list. Status on 2026-11-18: neither
 account is on the list and both hold 0 EUDemo.
 
 The self-service proof is not open to us: the team is not EU-based, and making a test identity with a false nationality would fake the very check this hackathon is
-about. We have asked Concordium to add both accounts to the list. If they do, EUDemo settlement is built beside CCD; otherwise the entry stays on CCD.
+about. We have asked Concordium to add both accounts to the list. The list is set by the issuer through a token update on the PLT, with no
+self-serve route, so the stablecoin path sits behind a flag and CCD stays the default.
+
+**What the flag does (`CCD_PLT_TOKEN`, empty = off).** Set to a token id (`EUDemo`), the 402 lists a third option in that token, after CCD,
+at `CCD_PLT_USD_PER_TOKEN` (a disclosed fixed rate). Decimals come from the chain at start-up. The same products, cap and badge binding apply. The
+order and its v3 receipt name the token, a failed order is refunded in the token (TokenUpdate transfer, order id in the memo, allow list and
+balance validated before signing), and a payment in any other token is refused before settlement. Tested with a stand-in facilitator; **not
+yet settled on testnet**, because that needs both accounts on the list.
 
 ## Run the demo yourself
 
@@ -60,6 +67,7 @@ See the [README](../README.md#run-it-locally).
 ## Honest limits
 
 - **Fixed, disclosed rate** (`CCD_USD_PER_CCD`), not a market price: testnet CCD has no value.
+- The stablecoin option (`CCD_PLT_TOKEN`) has not settled on testnet: EUDemo's issuer has not allow-listed our accounts.
 - CCD orders are limited to top-ups and eSIMs, capped at `CCD_MAX_ORDER_USD`. No payouts, bills or vouchers over CCD.
 - A badge shows a registered party is answerable for an agent. It does not prove the agent behaves, and it is not a sanctions or KYC check; those controls (`src/compliance.ts`, `src/sanctions.ts`) are unchanged.
 - The public ledger's volume figure is labelled USDC and would include CCD orders if CCD were ever enabled on the production instance.

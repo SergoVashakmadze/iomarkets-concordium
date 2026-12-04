@@ -24,20 +24,26 @@ export function settledFromHeader(raw: string | null | undefined): Settled | und
  * `replayKey` is sender+nonce: the transaction hash is not known until the facilitator has
  * sponsor-signed it, and a nonce can only be spent once on-chain.
  * `amount` is what the payer actually signed for (micro-CCD) — the authoritative figure to record,
- * since the facilitator enforces strict equality with the requirement.
+ * since the facilitator enforces strict equality with the requirement. A stablecoin (PLT) transfer carries
+ * its amount inside CBOR, so `amount` is absent there and the order records the quoted units.
+ * `asset` is set only for a non-CCD asset (a PLT token id), from the requirement the payer accepted;
+ * x402 refuses an `accepted` that is not one of ours, so it can only name an asset we offered.
  */
-export interface PaymentInfo { network: "ccd"; sender: string; replayKey: string; amount?: string }
+export interface PaymentInfo { network: "ccd"; sender: string; replayKey: string; amount?: string; asset?: string }
 
 export function paymentInfo(header: string | null | undefined): PaymentInfo | undefined {
   if (!header) return undefined;
   try {
     const decoded = JSON.parse(Buffer.from(header, "base64").toString("utf8")) as {
+      accepted?: { asset?: unknown };
       payload?: { signedTransaction?: { header?: { sender?: unknown; nonce?: unknown }; payload?: { amount?: unknown } } };
     };
     const tx = decoded.payload?.signedTransaction;
     const sender = tx?.header?.sender, nonce = tx?.header?.nonce, amount = tx?.payload?.amount;
     if (typeof sender !== "string" || (typeof nonce !== "number" && typeof nonce !== "string")) return undefined;
-    return { network: "ccd", sender, replayKey: `ccd:${sender}:${nonce}`, amount: amount === undefined ? undefined : String(amount) };
+    const asset = decoded.accepted?.asset;
+    const plt = typeof asset === "string" && asset !== "" && asset.toUpperCase() !== "CCD" ? { asset } : {};
+    return { network: "ccd", sender, replayKey: `ccd:${sender}:${nonce}`, amount: amount === undefined ? undefined : String(amount), ...plt };
   } catch {
     return undefined;
   }

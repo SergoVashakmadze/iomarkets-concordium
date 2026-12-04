@@ -7,6 +7,8 @@ export interface RefundContext {
   network?: string;
   /** Atomic units of the settled asset (micro-CCD for CCD). */
   paidAmount?: string;
+  /** What was paid on that network: "CCD" (or absent) for the native coin, else a PLT token id. */
+  asset?: string;
 }
 
 export interface Refunder {

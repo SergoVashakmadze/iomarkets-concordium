@@ -51,7 +51,7 @@ Needs Node 22.5+ and pnpm.
 
 ```bash
 pnpm install
-pnpm test          # 43 tests: badge trust, encoding, pricing, binding, refunds, receipts, exact-byte cards
+pnpm test          # 48 tests: badge trust, encoding, pricing, binding, refunds, receipts, exact-byte cards
 pnpm typecheck
 ```
 
@@ -97,6 +97,8 @@ API_URL=http://127.0.0.1:3999 pnpm ccd-buy --type topup --offer mock-in-jio-airt
 
 The buyer prints the quote, the payment, the order status, whether the receipt signature is valid, and whether the settlement (and refund) are finalized on-chain, with ccdscan links.
 
+**Paying in a stablecoin (optional, off by default):** start the server with `CCD_PLT_TOKEN=<token id>` (and `CCD_PLT_USD_PER_TOKEN`, a disclosed fixed rate, default 1). The quote then carries a `pay_plt` block, the 402 lists the token after CCD, and `pnpm ccd-buy --esim IN --asset <token id>` pays in it (budget `BUY_BUDGET_TOKENS`, default 25). The order, the v3 receipt and any refund name the token, and a refund goes back in the token with the order id in the memo. The token's decimals are read from the chain at start-up. For an allow-listed token such as the EUDemo testnet euro, **both** accounts must be on the issuer's list. Only the issuer can add them, and ours are not on it yet, so this path is tested off-chain but has not settled on testnet.
+
 **Badge binding with your own agent:** register the buyer account as an agent (`CONCORDIUM_ACCOUNT=… CONCORDIUM_KEY_FILE=… pnpm concordium register --send`, then `card` and `pin`; see the header of `scripts/concordium.ts`). Start the server with `TRUST_MODE=require` and pass `AGENT_BADGE=<your badge>` to `ccd-buy`. A badge whose owner is not the paying account is refused at payment, and nothing is charged.
 
 ## Already on testnet
@@ -113,13 +115,14 @@ These transactions were made by the production build of the same code (hashes an
 The code already has the switch: `CCD_NETWORK=mainnet` refuses to start without an explicit `CCD_ALLOW_MAINNET=true`. What going live needs, in order:
 
 1. **Register both agents on the mainnet registry**, with owner accounts backed by real Concordium identities. That is what turns the badge from "a registered testnet party" into "a verified, answerable party".
-2. **Settle in a stablecoin, not CCD at a fixed rate.** `@x402/concordium` already settles protocol-level tokens (PLTs) with sponsored fees, so a euro or dollar PLT replaces the disclosed demo rate without changing the flow.
+2. **Settle in a stablecoin, not CCD at a fixed rate.** `@x402/concordium` already settles protocol-level tokens (PLTs) with sponsored fees, and this repo already has the stablecoin path behind a flag (below). A euro or dollar PLT replaces the disclosed demo rate without changing the flow.
 3. **Connect the real suppliers.** The production service already has real eSIM and top-up supplier integrations, built for its USDC-on-Algorand path. CCD orders would reuse them, limited to goods that cannot move money onward (no payouts or gift cards).
 4. **Reopen payments on the production service.** They are off pending licensing, a penetration test and audits. That gate applies to every network, Concordium included.
 
 ## Limits, stated plainly
 
 - Fixed, disclosed rate (`CCD_USD_PER_CCD`), not a market price: testnet CCD has no value.
+- The stablecoin option (`CCD_PLT_TOKEN`) has not settled on testnet: EUDemo's issuer has not allow-listed our accounts.
 - CCD orders are limited to top-ups and eSIMs, capped by `CCD_MAX_ORDER_USD`.
 - A badge shows that a registered party is answerable for an agent. It does not prove the agent behaves well, and it is not a sanctions or KYC check (production keeps separate controls for those).
 - The demo server keeps everything in memory. The mock supplier delivers instantly and fails on purpose for numbers ending in `0000`.

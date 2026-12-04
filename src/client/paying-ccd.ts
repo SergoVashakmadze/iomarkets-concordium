@@ -1,6 +1,8 @@
 // A fetch that pays in CCD on Concordium. Mirror of paying.ts for the other rail: on 402 it picks the
 // Concordium option out of `accepts`, signs a SPONSORED transfer (the buyer pays no gas), retries with the
 // signature header. Carries a budget in micro-CCD so an agent can never overspend by accident.
+// With `asset` set to a protocol-level token id (e.g. "EUDemo") it picks that offer instead, and the
+// budget is in that token's smallest units: one asset per fetch, so a budget never mixes units.
 
 import * as sdk from "@concordium/web-sdk";
 import { x402Client } from "@x402/core/client";
@@ -18,8 +20,10 @@ export interface CcdPayingFetch {
 
 export function makeCcdPayingFetch(
   account: { address: string; key: string },
-  opts: { capMicroCcd: bigint; maxPerCallMicroCcd?: bigint },
+  opts: { capMicroCcd: bigint; maxPerCallMicroCcd?: bigint; asset?: string },
 ): CcdPayingFetch {
+  const want = (opts.asset ?? "CCD").toUpperCase();
+  const isWanted = (r: { asset: string }) => (r.asset || "CCD").toUpperCase() === want;
   const signer = { accountAddress: sdk.AccountAddress.fromBase58(account.address), signer: sdk.buildBasicAccountSigner(account.key) };
   const perCall = opts.maxPerCallMicroCcd ?? opts.capMicroCcd;
 
@@ -29,7 +33,7 @@ export function makeCcdPayingFetch(
   // atomic units, in two layers like paying.ts: a policy (which offers are acceptable at all) and a
   // pre-creation hook (the running total).
   const core = x402Client.fromConfig({ schemes: [{ network: "ccd:*", client: new ExactConcordiumScheme(signer) }], spendControls: false });
-  core.registerPolicy((_v, reqs) => reqs.filter((r) => r.asset === "CCD" && BigInt(r.amount) <= perCall));
+  core.registerPolicy((_v, reqs) => reqs.filter((r) => isWanted(r) && BigInt(r.amount) <= perCall));
 
   let spent = 0n;
   let refusal: string | undefined;
@@ -53,8 +57,8 @@ export function makeCcdPayingFetch(
       payload = await http.createPaymentPayload(required);
     } catch (e) {
       if (refusal) throw new CcdBudgetExceededError(refusal);
-      if (!required.accepts?.some((r) => r.asset === "CCD" && BigInt(r.amount) <= perCall)) {
-        throw new CcdBudgetExceededError(`no CCD offer within the per-call limit of ${perCall} micro-CCD (offers: ${required.accepts?.map((r) => `${r.network}/${r.asset}/${r.amount}`).join(", ")})`);
+      if (!required.accepts?.some((r) => isWanted(r) && BigInt(r.amount) <= perCall)) {
+        throw new CcdBudgetExceededError(`no ${want} offer within the per-call limit of ${perCall} atomic units (offers: ${required.accepts?.map((r) => `${r.network}/${r.asset}/${r.amount}`).join(", ")})`);
       }
       throw e;
     }

@@ -10,13 +10,16 @@
 //   CCD_USD_PER_CCD           the disclosed fixed rate, default 0.01
 //   CCD_MAX_ORDER_USD         default 25
 //   CCD_REFUND_DAILY_CAP_USD  default 100
+//   CCD_PLT_TOKEN             optional stablecoin offered beside CCD, e.g. EUDemo (empty = off). Allow-listed
+//                             tokens need the issuer to list both accounts; decimals are read from the chain
+//   CCD_PLT_USD_PER_TOKEN     its disclosed fixed rate, default 1
 //   TRUST_MODE                off (default) | optional | require
 //   TRUST_REQUIRE_ABOVE_USD   with require: only orders above this need a badge (default 0 = all)
 //   CONCORDIUM_BADGE          the seller's own badge, shown live-verified on /v1/trust
 import { existsSync, readFileSync } from "node:fs";
 import { serve } from "@hono/node-server";
 import { buildDemoApp } from "./app.js";
-import { buildCcd, type CcdNetwork, type CcdRuntime } from "./ccd.js";
+import { buildCcd, fetchTokenDecimals, type CcdNetwork, type CcdRuntime, type PltOffer } from "./ccd.js";
 import { Db } from "./db.js";
 import { generateKeypair } from "./receipt.js";
 import { parseTrustMode } from "./trust.js";
@@ -55,9 +58,17 @@ if (env("CCD_ENABLED") === "true") {
   if (network === "mainnet" && env("CCD_ALLOW_MAINNET") !== "true") throw new Error("CCD_NETWORK=mainnet needs CCD_ALLOW_MAINNET=true");
   const account = env("CCD_ACCOUNT");
   if (!account) throw new Error("CCD_ENABLED=true needs CCD_ACCOUNT (the seller / sponsor / refund account)");
+  let plt: PltOffer | undefined;
+  const token = env("CCD_PLT_TOKEN");
+  if (token) {
+    const decimals = await fetchTokenDecimals(network, token).catch((e: Error) => {
+      throw new Error(`CCD_PLT_TOKEN=${token}: token not found on Concordium ${network} (${e.message})`);
+    });
+    plt = { tokenId: token, decimals, usdPerToken: num("CCD_PLT_USD_PER_TOKEN", 1) };
+  }
   ccd = buildCcd({
     network, account, key: readKey(env("CCD_KEY_FILE"), "CCD_KEY_FILE"), usdPerCcd: num("CCD_USD_PER_CCD", 0.01),
-    db, refundDailyCapUsd: num("CCD_REFUND_DAILY_CAP_USD", 100), notePrefix: "iomarkets-concordium-demo",
+    db, refundDailyCapUsd: num("CCD_REFUND_DAILY_CAP_USD", 100), notePrefix: "iomarkets-concordium-demo", plt,
   });
 }
 
@@ -67,5 +78,5 @@ const app = buildDemoApp({
 });
 
 serve({ fetch: app.fetch, port }, (info) => {
-  console.log(`demo listening on ${base} (port ${info.port}) ccd=${ccd ? `${ccd.network} @ $${ccd.usdPerCcd}/CCD, payTo ${ccd.payTo}` : "off"} trust=${trustPolicy.mode}`);
+  console.log(`demo listening on ${base} (port ${info.port}) ccd=${ccd ? `${ccd.network} @ $${ccd.usdPerCcd}/CCD${ccd.plt ? ` + ${ccd.plt.tokenId} @ $${ccd.plt.usdPerToken}` : ""}, payTo ${ccd.payTo}` : "off"} trust=${trustPolicy.mode}`);
 });
