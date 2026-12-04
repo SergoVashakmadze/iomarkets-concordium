@@ -33,6 +33,8 @@ export interface OrderRow {
   settlementTxid: string;
   network: string;
   paidAmount: string;
+  /** Absent = CCD; otherwise the PLT token id the order was paid in. */
+  paidAsset?: string;
   buyerOwner: string;
   supplierTxId?: string;
   receiptJson?: string;

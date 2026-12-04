@@ -2,7 +2,7 @@
 //
 //   GET  /v1/trust                  seller badge (live-verified) + the buyer policy
 //   GET  /v1/catalog                mock offers
-//   POST /v1/quote                  badge gate (TRUST_MODE) + the price in CCD
+//   POST /v1/quote                  badge gate (TRUST_MODE) + the price in CCD (and in the stablecoin, if CCD_PLT_TOKEN)
 //   POST /v1/orders                 x402 on Concordium: sponsored CCD transfer, settled in-process
 //   GET  /v1/orders/:id             status, settlement/refund links, signed receipt
 //   GET  /v1/pubkey                 the receipt signing key
@@ -19,7 +19,7 @@ import { x402ResourceServer, x402HTTPResourceServer, type RoutesConfig, type Pro
 import { ExactConcordiumScheme } from "@x402/concordium/exact/server";
 import { z } from "zod";
 
-import { ccdExplorerTx, ccdMicroFor, formatCcd, type CcdRuntime } from "./ccd.js";
+import { ccdExplorerTx, ccdMicroFor, formatCcd, formatUnits, unitsFor, type CcdRuntime } from "./ccd.js";
 import { BADGE_HEADER, isWellFormedBadge, TrustGate, type TrustMode, type TrustVerdict } from "./trust.js";
 import { derivePublicKey, hashRecipient, recipientPepper, signReceipt, type Receipt } from "./receipt.js";
 import { paymentInfo, ReplayGuard, settledFromHeader } from "./payments.js";
@@ -105,7 +105,10 @@ export function buildDemoApp(deps: DemoDeps): Hono<Env> {
         caveat: "A badge shows a verified party is answerable for the agent. It does not prove the agent behaves well, and it is not a sanctions or KYC check.",
       },
       settlement: deps.ccd
-        ? { network: deps.ccd.caip2, asset: "CCD", payTo: deps.ccd.payTo, usd_per_ccd: deps.ccd.usdPerCcd, fees: "sponsored by the seller" }
+        ? {
+            network: deps.ccd.caip2, asset: "CCD", payTo: deps.ccd.payTo, usd_per_ccd: deps.ccd.usdPerCcd, fees: "sponsored by the seller",
+            ...(deps.ccd.plt ? { stablecoin: { asset: deps.ccd.plt.tokenId, usd_per_token: deps.ccd.plt.usdPerToken, decimals: deps.ccd.plt.decimals } } : {}),
+          }
         : null,
     });
   });
@@ -154,10 +157,19 @@ export function buildDemoApp(deps: DemoDeps): Hono<Env> {
           usd_per_ccd: deps.ccd.usdPerCcd, testnet: deps.ccd.network !== "mainnet", fees: "sponsored",
         }
       : undefined;
+    // The same again in the stablecoin, when CCD_PLT_TOKEN is set: same products, ceiling and badge rules.
+    const plt = deps.ccd?.plt;
+    const pltOffer = ccdOffer && plt
+      ? {
+          network: deps.ccd!.caip2, asset: plt.tokenId, amount: formatUnits(unitsFor(priceMicro, plt.usdPerToken, plt.decimals), plt.decimals),
+          usd_per_token: plt.usdPerToken, testnet: deps.ccd!.network !== "mainnet", fees: "sponsored",
+        }
+      : undefined;
     return c.json({
       quoteId, type: offer.type, offerId: offer.offerId, name: offer.name, price_usdc: fmtUsd(priceMicro),
       expires_at: new Date(Date.now() + ttl).toISOString(), pay: `POST ${deps.base}/v1/orders {"quoteId":"${quoteId}"}`,
       ...(ccdOffer ? { pay_ccd: ccdOffer } : {}),
+      ...(pltOffer ? { pay_plt: pltOffer } : {}),
       ...(buyerTrust ? { buyer_trust: { ok: buyerTrust.ok, reason: buyerTrust.reason, owner: buyerTrust.owner, network: buyerTrust.network, checkedAt: buyerTrust.checkedAt } } : {}),
     });
   });
@@ -179,6 +191,7 @@ export function buildDemoApp(deps: DemoDeps): Hono<Env> {
     const p = paymentInfo(paymentHeader);
     if (!p) return; // unpaid request → the normal 402
     if (guard.has(p.replayKey)) return { abort: true, reason: "payment already used" };
+    if (p.asset && p.asset.toUpperCase() !== deps.ccd?.plt?.tokenId.toUpperCase()) return { abort: true, reason: `${p.asset} is not accepted here` };
     if (!(CCD_PRODUCTS as readonly string[]).includes(v.q.type)) return { abort: true, reason: `${v.q.type} orders cannot be paid in CCD` };
     if (v.q.priceMicro > maxOrderMicro) return { abort: true, reason: `order exceeds the ${usd(maxOrderMicro)} limit for CCD payments` };
     // Identity binding: the account a badge proved at quote time must be the account that pays.
@@ -205,13 +218,19 @@ export function buildDemoApp(deps: DemoDeps): Hono<Env> {
     guard.record(settled.txid);
     if (info) guard.record(info.replayKey); // burned only on a confirmed settlement
     const q = db.getQuote(quoteId)!;
+    // A stablecoin payment's amount is inside CBOR: recompute it from the quote with the same integer
+    // arithmetic the 402 was priced with, which the facilitator held the signed transfer to exactly.
+    const plt = info?.asset ? deps.ccd?.plt : undefined;
     const order: OrderRow = {
       id: id("ord"), quoteId, status: "paid", type: q.type, offerId: q.offerId, country: q.country, brand: q.brand,
       recipientHash: q.recipient ? hashRecipient(q.recipient, pepper) : "", priceMicro: q.priceMicro,
       payer: settled.payer ?? info?.sender ?? "unknown", settlementTxid: settled.txid,
       network: settled.network ?? deps.ccd?.caip2 ?? "ccd", buyerOwner: q.buyerOwner ?? "",
       // What was paid is what the payer signed (the facilitator enforces equality with the requirement).
-      paidAmount: info?.amount ?? ccdMicroFor(q.priceMicro, deps.ccd?.usdPerCcd ?? 0.01).toString(),
+      paidAmount: plt
+        ? unitsFor(q.priceMicro, plt.usdPerToken, plt.decimals).toString()
+        : info?.amount ?? ccdMicroFor(q.priceMicro, deps.ccd?.usdPerCcd ?? 0.01).toString(),
+      ...(plt ? { paidAsset: plt.tokenId } : {}),
       createdAt: new Date().toISOString(),
     };
     q.orderId = order.id;
@@ -239,7 +258,17 @@ export function buildDemoApp(deps: DemoDeps): Hono<Env> {
             if (!v.ok) throw new Error(`unpayable quote: ${v.reason}`);
             return { amount: ccdMicroFor(v.q.priceMicro, ccd.usdPerCcd).toString(), asset: "CCD" };
           },
-        }],
+        }, ...(ccd.plt ? [{
+          // The optional stablecoin (CCD_PLT_TOKEN), listed after CCD: same quote, its own disclosed rate, fees sponsored.
+          scheme: "exact",
+          network: ccd.caip2,
+          payTo: ccd.payTo,
+          price: async (ctx: HTTPRequestContext) => {
+            const v = validQuote(await quoteIdOf(ctx));
+            if (!v.ok) throw new Error(`unpayable quote: ${v.reason}`);
+            return { amount: unitsFor(v.q.priceMicro, ccd.plt!.usdPerToken, ccd.plt!.decimals).toString(), asset: ccd.plt!.tokenId };
+          },
+        }] : [])],
         resource: `${deps.base}/v1/orders`,
         description: "Buy a mock eSIM or top-up for an AI agent, paid in CCD on Concordium with network fees sponsored. Body: {quoteId} from POST /v1/quote.",
         unpaidResponseBody: async (ctx) => {
@@ -280,17 +309,17 @@ export function buildDemoApp(deps: DemoDeps): Hono<Env> {
     if (r.status === "delivered") {
       const receipt = sign(o, "delivered", r.supplierTxId, "");
       db.updateOrder(o.id, { status: "delivered", supplierTxId: r.supplierTxId, receiptJson: JSON.stringify(receipt) });
-      log(`[order ${o.id}] delivered, paid ${formatCcd(o.paidAmount)} CCD (${o.settlementTxid})`);
+      log(`[order ${o.id}] delivered, paid ${paidText(o)} (${o.settlementTxid})`);
       return;
     }
     o = db.updateOrder(o.id, { status: "failed", supplierTxId: r.supplierTxId, error: r.error });
     if (!refunder) { db.updateOrder(o.id, { status: "refund_failed", error: `${r.error}; no refunder configured` }); return; }
     try {
-      const txid = await refunder.send(o.id, o.payer, o.priceMicro, { network: o.network, paidAmount: o.paidAmount });
+      const txid = await refunder.send(o.id, o.payer, o.priceMicro, { network: o.network, paidAmount: o.paidAmount, asset: o.paidAsset });
       db.recordRefund(o.priceMicro);
       const receipt = sign(o, "refunded", r.supplierTxId, txid);
       db.updateOrder(o.id, { status: "refunded", refundTxid: txid, receiptJson: JSON.stringify(receipt) });
-      log(`[order ${o.id}] supplier failed (${r.error}); refunded ${formatCcd(o.paidAmount)} CCD (${txid})`);
+      log(`[order ${o.id}] supplier failed (${r.error}); refunded ${paidText(o)} (${txid})`);
     } catch (e) {
       db.updateOrder(o.id, { status: "refund_failed", error: `${r.error}; refund: ${(e as Error).message}` });
     }
@@ -301,15 +330,23 @@ export function buildDemoApp(deps: DemoDeps): Hono<Env> {
       order_id: o.id, status, product_type: o.type, offer_id: o.offerId, country: o.country, brand: o.brand,
       recipient_hash: o.recipientHash, amount_usdc: fmtUsd(o.priceMicro), payer: o.payer, settlement_txid: o.settlementTxid,
       supplier: supplier.name, supplier_tx_id: supplierTxId, refund_txid: refundTxid, issued_at: new Date().toISOString(),
-      network: o.network, paid_asset: "CCD", paid_amount: o.paidAmount, buyer_badge_owner: o.buyerOwner,
+      network: o.network, paid_asset: o.paidAsset ?? "CCD", paid_amount: o.paidAmount, buyer_badge_owner: o.buyerOwner,
     }, deps.receiptPrivateKey);
   }
+
+  /** What an order paid, at its asset's decimals: 6 for CCD, the token's own for the stablecoin. */
+  function paid(o: OrderRow) {
+    const asset = o.paidAsset ?? "CCD";
+    const decimals = !o.paidAsset ? 6 : deps.ccd?.plt && deps.ccd.plt.tokenId.toUpperCase() === asset.toUpperCase() ? deps.ccd.plt.decimals : undefined;
+    return { asset, amount: decimals === undefined ? undefined : formatUnits(o.paidAmount, decimals), atomic: o.paidAmount };
+  }
+  const paidText = (o: OrderRow) => { const p = paid(o); return `${p.amount ?? `${p.atomic} atomic`} ${p.asset}`; };
 
   function orderView(o: OrderRow) {
     const net = deps.ccd?.network ?? "testnet";
     return {
       orderId: o.id, status: o.status, type: o.type, offerId: o.offerId, price_usdc: fmtUsd(o.priceMicro),
-      network: o.network, paid: { asset: "CCD", amount: formatCcd(o.paidAmount), atomic: o.paidAmount },
+      network: o.network, paid: paid(o),
       payer: o.payer, buyer_badge_owner: o.buyerOwner || undefined,
       settlement_txid: o.settlementTxid, settlement_url: ccdExplorerTx(o.settlementTxid, net),
       ...(o.refundTxid ? { refund_txid: o.refundTxid, refund_url: ccdExplorerTx(o.refundTxid, net) } : {}),

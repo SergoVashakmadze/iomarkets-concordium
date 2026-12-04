@@ -42,8 +42,8 @@ export interface ReceiptPayload {
   // transactions on THAT network, `amount_usdc` is still the USD price quoted, and these say what was
   // actually moved. v1/v2 receipts (Algorand USDC) are unchanged and still verify.
   network?: string; // CAIP-2, e.g. "ccd:4221332d34e1694168c2a0c0b3fd0f27"
-  paid_asset?: string; // "CCD"
-  paid_amount?: string; // atomic units (micro-CCD), decimal string
+  paid_asset?: string; // "CCD", or a PLT token id such as "EUDemo"
+  paid_amount?: string; // atomic units of paid_asset (micro-CCD for CCD), decimal string
   buyer_badge_owner?: string; // Concordium account a presented Verified-by-Concordium badge proved; "" if none
 }
 
