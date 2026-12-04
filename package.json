@@ -1,0 +1,37 @@
+{
+  "name": "iomarkets-concordium",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Concordium integration of IoMarkets Topup: Verified-by-Concordium badge trust, CCD settlement over x402 with sponsored fees, CCD refunds, signed receipts. Public mirror for the Concordium Trusted Agents hackathon.",
+  "packageManager": "pnpm@10.30.0",
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "gen-key": "tsx scripts/gen-key.ts",
+    "concordium": "tsx scripts/concordium.ts",
+    "ccd-buy": "tsx scripts/ccd-buy.ts"
+  },
+  "dependencies": {
+    "@concordium/rust-bindings": "4.0.1",
+    "@concordium/web-sdk": "12.0.2",
+    "@hono/node-server": "^2.1.6",
+    "@noble/ed25519": "^3.2.0",
+    "@noble/hashes": "^2.4.0",
+    "@x402/concordium": "2.30.0",
+    "@x402/core": "2.30.0",
+    "@x402/hono": "2.30.0",
+    "hono": "^4.13.17",
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.7",
+    "vitest": "^5.1.0"
+  },
+  "pnpm": { "overrides": { "uuid": "^11.1.1" } }
+}

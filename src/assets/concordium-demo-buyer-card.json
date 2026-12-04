@@ -1,0 +1,66 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "IoMarkets Demo Buyer Agent",
+  "description": "DEMO ONLY: a buyer agent for the IoMarkets Topup demonstration. It presents its Verified-by-Concordium badge when quoting and pays in CCD over x402; Topup binds the badge owner to the paying account. Registered on the Concordium TESTNET registry; a testnet identity is not a real-world verification.",
+  "image": "https://iomarkets.app/brand/logo.webp",
+  "services": [],
+  "x402Support": true,
+  "active": true,
+  "registrations": [
+    {
+      "agentId": 1249,
+      "agentRegistry": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0"
+    }
+  ],
+  "protocolVersion": "0.3.0",
+  "provider": {
+    "organization": "IoMarkets",
+    "url": "https://iomarkets.app"
+  },
+  "version": "0.2.12",
+  "documentationUrl": "https://iomarkets.app/agent.md",
+  "capabilities": {
+    "extensions": [
+      {
+        "uri": "https://docs.concordium.com/a2a-extensions/concordium-badge/v1",
+        "description": "Verified by Concordium: this agent is registered in the Concordium CIS-8004 registry (testnet).",
+        "required": false,
+        "params": {
+          "tokenAddress": "ccd:4221332d34e1694168c2a0c0b3fd0f27/cis-2:JyP9Y8gY9qwZKhBN49Jdg",
+          "owner": {
+            "account": "ccd:4221332d34e1694168c2a0c0b3fd0f27:3m2r8mcDcrju1sfpZNZsr75zCxasBJMwgXSGwGE8xU88TQ87em"
+          },
+          "contracts": {
+            "cis8004": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0",
+            "cis8": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12801.0"
+          },
+          "verify": "Resolve tokenAddress via the CIS-8004 registry: agent_of(token_id) must be Active, owner must match, and SHA-256 of this card must equal metadata_hash.",
+          "verification": {
+            "service": "Concordium Agent Registry",
+            "verifyUrl": "https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9Y8gY9qwZKhBN49Jdg?network=testnet",
+            "mcp": "https://agent-registry-mcp.concordium.com/mcp",
+            "docs": "https://docs.concordium.com/en/mainnet/technical-reference/agent-registry/concordium-badge.html"
+          }
+        }
+      }
+    ]
+  },
+  "defaultInputModes": [
+    "application/json"
+  ],
+  "defaultOutputModes": [
+    "application/json"
+  ],
+  "skills": [
+    {
+      "id": "buy-with-ccd",
+      "name": "Buy goods in CCD",
+      "description": "Quotes with a badge, pays over x402 on Concordium, verifies the signed receipt.",
+      "tags": [
+        "buyer",
+        "x402",
+        "concordium"
+      ]
+    }
+  ]
+}

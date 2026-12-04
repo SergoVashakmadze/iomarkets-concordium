@@ -1,0 +1,70 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "IoMarkets Topup",
+  "description": "DEMO ONLY: payments are switched off and nothing can be bought. Real-world checkout for AI agents: eSIMs and mobile top-ups paid per order in USDC over x402, with ed25519-signed delivery receipts and automatic refunds. Registered on the Concordium TESTNET registry; a testnet identity is not a real-world verification.",
+  "image": "https://iomarkets.app/brand/logo.webp",
+  "services": [
+    {
+      "name": "web",
+      "endpoint": "https://iomarkets.app/agent.md"
+    }
+  ],
+  "x402Support": true,
+  "active": true,
+  "registrations": [
+    {
+      "agentId": 1240,
+      "agentRegistry": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0"
+    }
+  ],
+  "protocolVersion": "0.3.0",
+  "provider": {
+    "organization": "IoMarkets",
+    "url": "https://iomarkets.app"
+  },
+  "version": "0.2.12",
+  "documentationUrl": "https://iomarkets.app/agent.md",
+  "capabilities": {
+    "extensions": [
+      {
+        "uri": "https://docs.concordium.com/a2a-extensions/concordium-badge/v1",
+        "description": "Verified by Concordium: this agent is registered in the Concordium CIS-8004 registry (testnet).",
+        "required": false,
+        "params": {
+          "tokenAddress": "ccd:4221332d34e1694168c2a0c0b3fd0f27/cis-2:JyP9XxqCmcTCra3LnNHSN",
+          "owner": {
+            "account": "ccd:4221332d34e1694168c2a0c0b3fd0f27:4EZo6mjG2Tz79Pxn3xU69Cao5pPSZ9AKDoB9R53v1So7gcKVEz"
+          },
+          "contracts": {
+            "cis8004": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0",
+            "cis8": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12801.0"
+          },
+          "verify": "Resolve tokenAddress via the CIS-8004 registry: agent_of(token_id) must be Active, owner must match, and SHA-256 of this card must equal metadata_hash.",
+          "verification": {
+            "service": "Concordium Agent Registry",
+            "verifyUrl": "https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9XxqCmcTCra3LnNHSN?network=testnet",
+            "mcp": "https://agent-registry-mcp.concordium.com/mcp",
+            "docs": "https://docs.concordium.com/en/mainnet/technical-reference/agent-registry/concordium-badge.html"
+          }
+        }
+      }
+    ]
+  },
+  "defaultInputModes": [
+    "application/json"
+  ],
+  "defaultOutputModes": [
+    "application/json"
+  ],
+  "skills": [
+    {
+      "id": "buy-esim",
+      "name": "Buy a travel eSIM",
+      "description": "See documentationUrl.",
+      "tags": [
+        "esim",
+        "x402"
+      ]
+    }
+  ]
+}
