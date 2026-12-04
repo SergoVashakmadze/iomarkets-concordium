@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slides · IoMarkets Topup on Concordium</title>
+<style>
+  :root { --bg:#0b1020; --panel:#111830; --line:#24325a; --text:#e6e9f2; --dim:#9aa6c4; --acc:#5ee0a0; --blue:#8fb3ff; --warn:#ffd27a; --bad:#ff6b7a; }
+  * { box-sizing: border-box; margin: 0; padding: 0 }
+  html, body { height: 100%; background: #05070f; overflow: hidden }
+  body { font-family: Inter, "Segoe UI", Ubuntu, system-ui, sans-serif; color: var(--text) }
+  #stage { position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px; transform-origin: center; }
+  .slide { position: absolute; inset: 0; padding: 90px 110px; display: none; flex-direction: column;
+           background: radial-gradient(1100px 650px at 80% 10%, #17306a 0%, var(--bg) 62%); border-radius: 6px }
+  .slide.on { display: flex }
+  .kicker { color: var(--blue); font-size: 22px; letter-spacing: 2.5px; text-transform: uppercase; margin-bottom: 22px }
+  h1 { font-size: 86px; line-height: 1.04; letter-spacing: -1.5px; font-weight: 760 }
+  h2 { font-size: 58px; line-height: 1.1; letter-spacing: -.8px; font-weight: 720; margin-bottom: 40px }
+  .acc { color: var(--acc) }
+  p, li { font-size: 31px; line-height: 1.45; color: #cdd5ea }
+  .sub { font-size: 34px; color: #b9c6e6; margin-top: 36px; max-width: 1250px; line-height: 1.4 }
+  ul { list-style: none } li { margin: 0 0 20px; padding-left: 40px; position: relative }
+  li::before { content: ""; position: absolute; left: 4px; top: 17px; width: 13px; height: 13px; border-radius: 50%; background: var(--acc) }
+  b { color: var(--text) }
+  code { font-family: "JetBrains Mono","DejaVu Sans Mono",monospace; font-size: .86em; color: var(--warn) }
+  .foot { position: absolute; left: 110px; right: 110px; bottom: 46px; display: flex; justify-content: space-between; color: #6b7794; font-size: 20px }
+  .flow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 18px; margin-top: 10px }
+  .card { background: rgba(17,24,48,.9); border: 1px solid var(--line); border-radius: 18px; padding: 26px 24px }
+  .card .n { color: var(--acc); font-weight: 760; font-size: 26px; margin-bottom: 10px }
+  .card h3 { font-size: 27px; margin-bottom: 12px }
+  .card p { font-size: 22px; line-height: 1.4; color: var(--dim) }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 26px }
+  .att { display: flex; gap: 22px; align-items: baseline; font-size: 31px; margin: 0 0 26px; color: #cdd5ea }
+  .att .x { color: var(--bad); font-weight: 800; width: 34px } .att .ok { color: var(--acc); font-weight: 800; width: 34px }
+  table { border-collapse: collapse; width: 100%; font-size: 26px }
+  td { padding: 15px 8px; border-top: 1px solid var(--line); color: #cdd5ea }
+  td:last-child { font-family: "JetBrains Mono","DejaVu Sans Mono",monospace; font-size: 21px; color: var(--blue); text-align: right }
+  a { color: var(--blue); text-decoration: none }
+  ol { counter-reset: s; list-style: none }
+  ol li { counter-increment: s; padding-left: 62px }
+  ol li::before { content: counter(s); background: none; color: var(--acc); font-weight: 800; font-size: 31px; top: 0; left: 6px; width: auto; height: auto }
+  #nav { position: fixed; bottom: 14px; right: 18px; color: #6b7794; font: 14px Inter, sans-serif; z-index: 2 }
+  @media print {
+    html, body { overflow: visible; background: none }
+    #stage { position: static; transform: none !important; width: auto; height: auto }
+    .slide { display: flex !important; position: relative; width: 1600px; height: 900px; page-break-after: always; border-radius: 0 }
+    #nav { display: none }
+    @page { size: 1600px 900px; margin: 0 }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+
+<section class="slide">
+  <div class="kicker">Concordium Trusted Agents Hackathon</div>
+  <h1>Trusted checkout<br>for AI agents, <span class="acc">on Concordium</span></h1>
+  <p class="sub">An agent buys a real-world good and pays in CCD over x402, with fees sponsored. The seller only deals with a buyer whose Verified-by-Concordium badge owns the paying wallet.</p>
+  <div class="foot"><span>IoMarkets Topup</span><span>Concordium testnet</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">The problem</div>
+  <h2>Agents are starting to spend money.<br>Who answers for them?</h2>
+  <ul>
+    <li>A merchant selling to an AI agent cannot tell who stands behind it.</li>
+    <li>An agent cannot file a chargeback, and the merchant cannot chase one.</li>
+    <li>So merchants either refuse agents, or sell to anyone and hope.</li>
+  </ul>
+  <p class="sub" style="margin-top:20px">IoMarkets Topup sells travel eSIMs and phone top-ups to AI agents. On Concordium, it only sells to an agent with an <b>accountable owner</b>.</p>
+</section>
+
+<section class="slide">
+  <div class="kicker">What we built</div>
+  <h2>The flow, end to end on testnet</h2>
+  <div class="flow">
+    <div class="card"><div class="n">1</div><h3>Badge trust</h3><p>Badge checked live against Concordium's registry. Fails closed: invalid, inactive or unreachable means no quote.</p></div>
+    <div class="card"><div class="n">2</div><h3>Identity binding</h3><p>The badge's owner account is written onto the quote. Any other payer is refused before anything is signed.</p></div>
+    <div class="card"><div class="n">3</div><h3>CCD over x402</h3><p>402 with the price in CCD. Our own facilitator on <code>@x402/concordium</code> sponsors the fee.</p></div>
+    <div class="card"><div class="n">4</div><h3>Signed receipt</h3><p>ed25519 receipt naming network, amount, the Concordium transaction and the badge owner.</p></div>
+    <div class="card"><div class="n">5</div><h3>On-chain refund</h3><p>Supplier fails: CCD goes back automatically, order ID in the memo, under a daily cap.</p></div>
+  </div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Badge bound to the paying wallet</div>
+  <h2>We tried the obvious attack</h2>
+  <div class="att"><span class="x">✗</span><span><b>No badge</b> → quote refused (403 <code>missing_badge</code>)</span></div>
+  <div class="att"><span class="x">✗</span><span><b>Seller's badge, buyer's wallet</b> → badge verified, <b>payment refused</b>, nothing charged</span></div>
+  <div class="att"><span class="ok">✓</span><span><b>Buyer's own badge, buyer's wallet</b> → both gates cleared, 754 CCD paid</span></div>
+  <p class="sub">A borrowed badge is useless: the check runs before the facilitator signs or sponsors anything.</p>
+</section>
+
+<section class="slide">
+  <div class="kicker">Depth of integration</div>
+  <h2>Concordium components used</h2>
+  <div class="grid2">
+    <div class="card"><h3>Agent Registry + badge</h3><p>Both agents registered on CIS-8004 <code>&lt;12802,0&gt;</code> (tokens 1240, 1249). Cards pinned by SHA-256; both badges pass every <code>check-badge</code> check. Tooling reads the schema from the deployed module and simulates every call.</p></div>
+    <div class="card"><h3>x402 payments</h3><p>Our own facilitator, in-process, built on the official <code>@x402/concordium</code>. Integer CCD pricing, replay protection on sender + nonce.</p></div>
+    <div class="card"><h3>Sponsored transactions</h3><p>The seller's account pays the network fee for every purchase. The buying agent needs no CCD for gas.</p></div>
+    <div class="card"><h3>On-chain refunds with memo</h3><p>Refunds are <code>TransferWithMemo</code> back to the payer, so anyone can match a refund to its order.</p></div>
+  </div>
+</section>
+
+<section class="slide">
+  <div class="kicker">It works</div>
+  <h2>On Concordium testnet</h2>
+  <table>
+    <tr><td>eSIM paid and delivered, fee sponsored by the seller</td><td><a href="https://testnet.ccdscan.io/?dcount=1&amp;dentity=transaction&amp;dhash=98f4933597f59da5158267176bf1b5be181c0fb921ee256293f3cfa58f51df8d">98f493…</a></td></tr>
+    <tr><td>Badge-bound payment, after the borrowed badge was refused</td><td><a href="https://testnet.ccdscan.io/?dcount=1&amp;dentity=transaction&amp;dhash=6172cd4cbcf918f95d89bf04bb1b703a80a3610a97ebc6964224c42c3603d4dd">6172cd…</a></td></tr>
+    <tr><td>Failed top-up refunded in CCD, order ID in the memo</td><td><a href="https://testnet.ccdscan.io/?dcount=1&amp;dentity=transaction&amp;dhash=65e26cb846bb4900ce703cc78a3b31cb8a46e9568a66218417ca941d68761751">65e26c…</a></td></tr>
+    <tr><td>Seller and demo buyer registered on the agent registry</td><td><a href="https://testnet.ccdscan.io/?dcount=1&amp;dentity=transaction&amp;dhash=de2b8819d1b8358a1231f5e383d2c9f1b0233283d9ff93eb0158f4e71f0adf06">de2b88…</a> <a href="https://testnet.ccdscan.io/?dcount=1&amp;dentity=transaction&amp;dhash=0662398a6225298512fbb0924ae5e7afb11804abb6833bbf5ea4a193fb074e06">066239…</a></td></tr>
+  </table>
+  <p class="sub" style="font-size:28px">Public repo with 43 tests, one for each refusal. The whole flow runs locally from the README.</p>
+</section>
+
+<section class="slide">
+  <div class="kicker">A credible path to production</div>
+  <h2>From testnet to mainnet</h2>
+  <ol>
+    <li><b>Mainnet registry, real identities.</b> The badge becomes "a verified, answerable party".</li>
+    <li><b>Settle in a stablecoin PLT, not CCD at a fixed rate.</b> <code>@x402/concordium</code> already supports it, fees sponsored.</li>
+    <li><b>Connect the real suppliers.</b> iomarkets.app already integrates real eSIM and top-up suppliers.</li>
+    <li><b>Reopen payments</b> after licensing, a penetration test and audits.</li>
+  </ol>
+  <p class="sub" style="font-size:28px;margin-top:10px">The switch is in the code: <code>CCD_NETWORK=mainnet</code> refuses to start without <code>CCD_ALLOW_MAINNET=true</code>.</p>
+</section>
+
+<section class="slide">
+  <div class="kicker">Usefulness</div>
+  <h2>Merchants get a reason to say yes</h2>
+  <ul>
+    <li><b>Agents</b> buying eSIMs and top-ups for the people they act for get a way to show who answers for them.</li>
+    <li><b>Merchants</b> know there is an accountable owner before they sell, and get paid with no fee friction for the buyer.</li>
+    <li><b>Cross-chain by design:</b> the same badge gate can protect our existing USDC-on-Algorand checkout, so Concordium identity sits in front of every order.</li>
+  </ul>
+  <p class="sub" style="font-size:26px;margin-top:14px;color:#8d99b8">Limits, plainly: fixed demo CCD rate; testnet identities are throwaways; a badge is not a sanctions or KYC check.</p>
+</section>
+
+<section class="slide">
+  <div class="kicker">Try it</div>
+  <h1 style="font-size:76px">IoMarkets Topup<br><span class="acc">on Concordium</span></h1>
+  <ul style="margin-top:46px">
+    <li>Live demo: <a href="../">sergovashakmadze.github.io/iomarkets-concordium</a></li>
+    <li>Code (Apache-2.0): <a href="https://github.com/SergoVashakmadze/iomarkets-concordium">github.com/SergoVashakmadze/iomarkets-concordium</a></li>
+    <li>Video: <a href="https://youtu.be/DW991gCuyOE">youtu.be/DW991gCuyOE</a></li>
+  </ul>
+</section>
+
+</div>
+<div id="nav"></div>
+<script>
+const slides = [...document.querySelectorAll(".slide")];
+let i = Math.max(0, Math.min(slides.length - 1, (parseInt(location.hash.slice(1)) || 1) - 1));
+const stage = document.getElementById("stage");
+function fit() { const s = Math.min(innerWidth / 1600, innerHeight / 900) * 0.98; stage.style.transform = `translate(-50%,-50%) scale(${s})`; }
+function show(n) {
+  i = Math.max(0, Math.min(slides.length - 1, n));
+  slides.forEach((s, k) => s.classList.toggle("on", k === i));
+  document.getElementById("nav").textContent = `${i + 1} / ${slides.length} · arrow keys or click`;
+  history.replaceState(null, "", `#${i + 1}`);
+}
+addEventListener("resize", fit);
+addEventListener("keydown", (e) => {
+  if (["ArrowRight", "PageDown", " "].includes(e.key)) { e.preventDefault(); show(i + 1); }
+  if (["ArrowLeft", "PageUp"].includes(e.key)) { e.preventDefault(); show(i - 1); }
+  if (e.key === "Home") show(0); if (e.key === "End") show(slides.length - 1);
+});
+addEventListener("click", (e) => { if (e.target.closest("a")) return; show(e.clientX > innerWidth / 3 ? i + 1 : i - 1); });
+fit(); show(i);
+</script>
+</body>
+</html>
