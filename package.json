@@ -5,7 +5,9 @@
   "type": "module",
   "description": "Concordium integration of IoMarkets Topup: Verified-by-Concordium badge trust, CCD settlement over x402 with sponsored fees, CCD refunds, signed receipts. Public mirror for the Concordium Trusted Agents hackathon.",
   "packageManager": "pnpm@10.30.0",
-  "engines": { "node": ">=22.5" },
+  "engines": {
+    "node": ">=22.5"
+  },
   "scripts": {
     "start": "tsx src/server.ts",
     "test": "vitest run",
@@ -33,5 +35,14 @@
     "vite": "^8.3.7",
     "vitest": "^5.1.0"
   },
-  "pnpm": { "overrides": { "uuid": "^11.1.1" } }
+  "pnpm": {
+    "overrides": {
+      "uuid": "^11.1.1"
+    }
+  },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SergoVashakmadze/iomarkets-concordium"
+  }
 }

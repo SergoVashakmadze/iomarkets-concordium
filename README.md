@@ -121,3 +121,7 @@ The code already has the switch: `CCD_NETWORK=mainnet` refuses to start without 
 - CCD orders are limited to top-ups and eSIMs, capped by `CCD_MAX_ORDER_USD`.
 - A badge shows that a registered party is answerable for an agent. It does not prove the agent behaves well, and it is not a sanctions or KYC check (production keeps separate controls for those).
 - The demo server keeps everything in memory. The mock supplier delivers instantly and fails on purpose for numbers ending in `0000`.
+
+## Licence
+
+[Apache-2.0](LICENSE). Copyright 2026 Sergo Vashakmadze (IoMarkets); see [NOTICE](NOTICE).
