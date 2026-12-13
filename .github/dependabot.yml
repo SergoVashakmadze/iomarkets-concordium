@@ -1,0 +1,15 @@
+# Security fixes only, one grouped PR per ecosystem and directory; a human
+# reviews and merges each one (no auto-merge, estate policy since 2026-12-13).
+# Written by shared-workflows/secure-repo.py. open-pull-requests-limit: 0 turns
+# off routine version bumps; security updates still open.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
